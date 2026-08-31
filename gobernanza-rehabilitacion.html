@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gobernanza de la rehabilitación · Ciudades Misión</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  :root{
+    --paper:#f2f1ec;
+    --ink:#232220;
+    --ink-soft:#5c5952;
+    --line:#d8d5cb;
+    --panel:#ffffff;
+    --accent-gap:#b5432f;
+    --accent-infer:#a6822f;
+    --accent-ok:#3f7a57;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:"Public Sans",sans-serif;
+    line-height:1.45;
+  }
+  header{
+    padding:28px 32px 18px;
+    border-bottom:1px solid var(--line);
+  }
+  h1{
+    font-family:"Source Serif 4",serif;
+    font-weight:600;
+    font-size:26px;
+    margin:0 0 6px;
+    letter-spacing:-0.01em;
+  }
+  header p{
+    margin:0;
+    color:var(--ink-soft);
+    font-size:14.5px;
+    max-width:620px;
+  }
+
+  .tabs{
+    display:flex;
+    gap:2px;
+    padding:14px 32px 0;
+  }
+  .tab-btn{
+    font-family:"Public Sans",sans-serif;
+    font-size:13.5px;
+    font-weight:600;
+    color:var(--ink-soft);
+    background:transparent;
+    border:none;
+    border-bottom:2px solid transparent;
+    padding:8px 4px;
+    margin-right:22px;
+    cursor:pointer;
+  }
+  .tab-btn.active{
+    color:var(--ink);
+    border-bottom-color:var(--ink);
+  }
+
+  .legend{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    padding:14px 32px 0;
+  }
+  .chip{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    font-size:12.5px;
+    border:1px solid var(--line);
+    background:var(--panel);
+    border-radius:20px;
+    padding:4px 11px 4px 8px;
+    cursor:pointer;
+    color:var(--ink-soft);
+  }
+  .chip:hover{border-color:var(--ink-soft);}
+  .chip.active{border-color:var(--ink);color:var(--ink);font-weight:600;}
+  .dot{width:9px;height:9px;border-radius:50%;flex:none;}
+
+  main{
+    display:flex;
+    gap:24px;
+    padding:20px 32px 40px;
+    align-items:flex-start;
+  }
+  .view{display:none;flex:1;min-width:0;}
+  .view.active{display:block;}
+
+  #radial-wrap{
+    display:flex;
+    justify-content:center;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:12px;
+  }
+  #radial-wrap svg{max-width:100%;height:auto;}
+  path.arc{cursor:pointer;stroke:var(--paper);stroke-width:1.2px;transition:opacity .18s ease;}
+  path.arc.gap-fill{stroke-dasharray:4,3;}
+  path.arc.tentative{stroke-dasharray:3,2;}
+  text.arc-label{
+    font-size:10.5px;
+    font-weight:500;
+    pointer-events:none;
+  }
+
+  table{
+    width:100%;
+    border-collapse:collapse;
+    background:var(--panel);
+    border:1px solid var(--line);
+    font-size:13px;
+  }
+  thead th{
+    text-align:left;
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:.04em;
+    color:var(--ink-soft);
+    font-weight:600;
+    padding:10px 12px;
+    border-bottom:1px solid var(--line);
+    background:#eceae2;
+  }
+  tbody td{
+    padding:11px 12px;
+    border-bottom:1px solid var(--line);
+    vertical-align:top;
+  }
+  tbody tr{cursor:pointer;}
+  tbody tr:hover{background:#f7f6f1;}
+  tbody tr.selected{background:#eef1e8;}
+  .city-name-cell{display:flex;align-items:center;gap:8px;font-weight:600;}
+  .badge{
+    display:inline-block;
+    font-size:10.5px;
+    font-weight:600;
+    padding:2px 7px;
+    border-radius:3px;
+    margin-top:3px;
+  }
+  .badge.confirmado{background:#e5efe9;color:var(--accent-ok);}
+  .badge.inferido{background:#f3ecd8;color:var(--accent-infer);}
+  .badge.gap{background:#f6e4e0;color:var(--accent-gap);}
+  .badge.pendiente{background:#eee;color:var(--ink-soft);}
+  .dept-list{margin:4px 0 0;padding-left:16px;color:var(--ink-soft);font-size:12px;}
+  .dept-list li{margin-bottom:2px;}
+
+  #panel{
+    width:340px;
+    flex:none;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:20px;
+    position:sticky;
+    top:20px;
+    max-height:80vh;
+    overflow-y:auto;
+  }
+  #panel .empty{color:var(--ink-soft);font-size:13.5px;}
+  #tooltip{
+    position:fixed;
+    pointer-events:none;
+    background:var(--ink);
+    color:#fff;
+    font-size:12px;
+    padding:6px 10px;
+    border-radius:3px;
+    max-width:260px;
+    line-height:1.35;
+    opacity:0;
+    transform:translate(-50%,-110%);
+    transition:opacity .1s ease;
+    z-index:50;
+  }
+  #tooltip.visible{opacity:1;}
+  #tooltip .field-name{color:#c9c6bd;font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;display:block;margin-bottom:2px;}
+  #panel .breadcrumb{
+    font-size:11px;
+    color:var(--ink-soft);
+    margin-bottom:10px;
+    letter-spacing:.01em;
+  }
+  #panel h2{
+    font-family:"Source Serif 4",serif;
+    font-size:18px;
+    margin:0 0 4px;
+    font-weight:600;
+  }
+  #panel .subtitle{font-size:12.5px;color:var(--ink-soft);margin-bottom:14px;}
+  .field{margin-bottom:14px;}
+  .field .label{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-soft);margin-bottom:3px;font-weight:600;}
+  .field .value{font-size:13.5px;}
+  .note-box{
+    background:#faf6ea;
+    border-left:3px solid var(--accent-infer);
+    padding:10px 12px;
+    font-size:12.5px;
+    color:#5c5233;
+    margin-top:4px;
+    border-radius:0 3px 3px 0;
+  }
+  .note-box.gap{border-left-color:var(--accent-gap);background:#fbf0ed;color:#6b3123;}
+  footer{
+    padding:0 32px 36px;
+    color:var(--ink-soft);
+    font-size:12px;
+    max-width:720px;
+  }
+  @media (max-width:880px){
+    main{flex-direction:column;}
+    #panel{width:100%;position:static;max-height:none;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Gobernanza de la rehabilitación energética en las Ciudades Misión</h1>
+  <p>Quién lidera y quién participa en la rehabilitación de edificios dentro de la Ciudad Misión, por municipio.</p>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active" data-view="radial">Vista radial</button>
+  <button class="tab-btn" data-view="table">Vista comparativa</button>
+</div>
+
+<div class="legend" id="legend"></div>
+
+<main>
+  <div class="view active" id="view-radial">
+    <div id="radial-wrap"></div>
+  </div>
+  <div class="view" id="view-table">
+    <table>
+      <thead>
+        <tr>
+          <th>Ciudad</th>
+          <th>Lidera la Ciudad Misión</th>
+          <th>Lidera la rehabilitación de edificios</th>
+          <th>Departamentos implicados en rehabilitación</th>
+          <th>Peso estratégico de la rehabilitación</th>
+          <th>Coordinación de la rehabilitación con la misión</th>
+        </tr>
+      </thead>
+      <tbody id="table-body"></tbody>
+    </table>
+  </div>
+
+  <aside id="panel">
+    <div class="empty">Haz clic en una ciudad, en un anillo del gráfico, o en una fila de la tabla para ver el detalle aquí.</div>
+  </aside>
+</main>
+
+<footer>
+  Anillos (de dentro hacia fuera): ciudad · departamento que lidera la Ciudad Misión · departamento que lidera la rehabilitación · departamentos implicados en rehabilitación.
+</footer>
+
+<div id="tooltip"></div>
+
+<script>
+const CITIES = [
+  {
+    id:'valladolid', name:'Valladolid', color:'#3E7CB1', surveyStatus:'completo',
+    level2:{ name:'Agencia de Innovación', coordinacionMision:'Oficina técnica específica', pesoRehab:'Línea relevante' },
+    level3:{ name:'Urbanismo y vivienda', status:'confirmado', note:null },
+    level4:[{name:'Servicio de planeamiento y gestión urbanística'},{name:'Servicio de arquitectura y vivienda'},{name:'Servicio de control de la legalidad urbanística'},{name:'Patrimonio y cartografía'},{name:'Área de medioambiente'},{name:'Agencia Energética Municipal (AEMVA)'}],
+    coordinacionRehab:'Parcialmente integrada'
+  },
+  {
+    id:'vitoria', name:'Vitoria-Gasteiz', color:'#C1443C', surveyStatus:'completo',
+    level2:{ name:'Departamento de Modelo de Ciudad, Urbanismo, Vivienda y Medio Ambiente', coordinacionMision:'Coordinación ad hoc', pesoRehab:'Línea relevante' },
+    level3:{ name:'Ensanche 21', status:'confirmado', note:null },
+    level4:[{name:'Área de planeamiento'},{name:'Área de edificios municipales'},{name:'Sostenibilidad, clima y energía'},{name:'Licencias'}],
+    coordinacionRehab:'Parcialmente integrada'
+  },
+  {
+    id:'barcelona', name:'Barcelona', color:'#D98A3D', surveyStatus:'completo',
+    level2:{ name:'Oficina de Cambio Climático y Sostenibilidad / Agència de l\u2019Energia', coordinacionMision:'Grupo interdepartamental', pesoRehab:'Línea relevante' },
+    level3:{ name:'Sin coordinador único', status:'gap',
+      note:'La ciudad indica que no hay un liderazgo claro y unificado: el parque residencial (público y privado) lo lidera el Institut de Medi Ambient i Rehabilitació, y los edificios municipales la Agència de l\u2019Energia / Gerència de Recursos.' },
+    level4:[{name:'Fundació Bit Habitat'},{name:'Observatori Metropolità de l\u2019Habitatge de Barcelona (O-HB)'},{name:'Institut Municipal de Paisatge Urbà i Qualitat de Vida (IMPQUV)'},{name:'Servei de planificació d\u2019habitatge (Generalitat de Catalunya)'},{name:'Institut Municipal de l\u2019Habitatge i la rehabilitació'},{name:'Institut Municipal d\u2019Urbanisme'},{name:'Foment de Ciutat'},{name:'Agència de l\u2019Energia'}],
+    coordinacionRehab:'Parcialmente integrada'
+  },
+  {
+    id:'valencia', name:'València', color:'#C79A2E', surveyStatus:'completo',
+    level2:{ name:'Mejora Climática y Eficiencia Energética', coordinacionMision:'Coordinación ad hoc', pesoRehab:'Línea relevante' },
+    level3:{ name:'València Sostenible', status:'confirmado', note:null },
+    level4:[{name:'Servicios Centrales Técnicos'},{name:'Licencias'},{name:'Vivienda'}],
+    coordinacionRehab:'Parcialmente integrada'
+  },
+  {
+    id:'sevilla', name:'Sevilla', color:'#2F8577', surveyStatus:'completo',
+    level2:{ name:'Agencia de la Energía y para la Sostenibilidad', coordinacionMision:'Oficina técnica específica', pesoRehab:'Prioridad estratégica central' },
+    level3:{ name:'Agencia de la Energía y para la Sostenibilidad', status:'confirmado', note:null },
+    level4:[{name:'Gerencia de Urbanismo'},{name:'ETSA de la US'}],
+    coordinacionRehab:'Totalmente integrada'
+  },
+  {
+    id:'madrid', name:'Madrid', color:'#33415C', surveyStatus:'completo',
+    level2:{ name:'Subdirección General de Energía y Cambio Climático', coordinacionMision:'Coordinación ad hoc', pesoRehab:'Línea relevante' },
+    level3:{ name:'Dirección General de Políticas de Vivienda y Rehabilitación', status:'confirmado', note:null },
+    level4:[
+      {name:'Distritos'},
+      {name:'EMVS', confirmed:false, note:'Por confirmar si participa específicamente en la parte de rehabilitación de la Ciudad Misión.'},
+      {name:'Licencias e ITE', confirmed:false, note:'Por confirmar si participa específicamente en la parte de rehabilitación de la Ciudad Misión.'}
+    ],
+    coordinacionRehab:'Parcialmente integrada'
+  },
+  {
+    id:'zaragoza', name:'Zaragoza', color:'#8E4585', surveyStatus:'pendiente',
+    level2:{ name:'Pendiente', coordinacionMision:'Pendiente', pesoRehab:'Pendiente' },
+    level3:{ name:'Pendiente', status:'pendiente', note:'Ciudad con la encuesta pendiente de respuesta. En cuanto se reciban los datos se completará esta vista.' },
+    level4:[{name:'Pendiente'}],
+    coordinacionRehab:'Pendiente'
+  }
+];
+// Zaragoza aparece con "Pendiente" en todos los campos hasta recibir su respuesta a la encuesta.
+CITIES.forEach(c=> c.level4.forEach(d=>{ if(d.confirmed===undefined) d.confirmed=true; }));
+
+/* ---------- estado ---------- */
+let selectedCity = null;
+
+/* ---------- leyenda ---------- */
+const legendSel = d3.select('#legend');
+legendSel.selectAll('.chip')
+  .data(CITIES)
+  .join('div')
+  .attr('class','chip')
+  .attr('data-id', d=>d.id)
+  .html(d=>`<span class="dot" style="background:${d.color}"></span>${d.name}`)
+  .on('click', (event,d)=> selectCity(d.id, {name:d.name,type:'city',data:d}));
+
+/* ---------- tabs ---------- */
+document.querySelectorAll('.tab-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    const v = btn.dataset.view;
+    document.getElementById('view-radial').classList.toggle('active', v==='radial');
+    document.getElementById('view-table').classList.toggle('active', v==='table');
+  });
+});
+
+/* ---------- tabla ---------- */
+const tbody = d3.select('#table-body');
+tbody.selectAll('tr')
+  .data(CITIES)
+  .join('tr')
+  .attr('data-id', d=>d.id)
+  .html(d=>{
+    const deptList = `<ul class="dept-list">${d.level4.map(x=>`<li>${x.name}${x.confirmed===false?' <em>(por confirmar)</em>':''}</li>`).join('')}</ul>`;
+    return `
+      <td><div class="city-name-cell"><span class="dot" style="background:${d.color}"></span>${d.name}</div>
+        ${d.surveyStatus==='pendiente' ? '<span class="badge pendiente" style="margin-top:6px;">encuesta pendiente</span>' : ''}
+      </td>
+      <td>${d.level2.name}</td>
+      <td>${d.level3.name}</td>
+      <td>${d.level4.length} · ${deptList}</td>
+      <td>${d.level2.pesoRehab || '—'}</td>
+      <td>${d.coordinacionRehab || '—'}</td>
+    `;
+  })
+  .on('click', (event,d)=> selectCity(d.id, {name:d.name,type:'city',data:d}));
+
+function labelForStatus(s){
+  if(s==='confirmado') return 'confirmado';
+  if(s==='inferido') return 'inferido';
+  if(s==='pendiente') return 'pendiente';
+  return 'sin definir';
+}
+
+/* ---------- sunburst ---------- */
+const width = 720, height = 720, radius = width/2;
+
+function buildHierarchy(){
+  return {
+    name:'root',
+    children: CITIES.map(c=>({
+      name:c.name, type:'city', cityId:c.id, color:c.color, data:c,
+      children:[{
+        name:c.level2.name, type:'level2', cityId:c.id, color:c.color, data:c,
+        children:[{
+          name:c.level3.name, type:'level3', cityId:c.id, color:c.color, data:c,
+          children: c.level4.map(dep=>({ name:dep.name, type:'level4', cityId:c.id, color:c.color, data:c, value:1, confirmed:dep.confirmed, deptNote:dep.note }))
+        }]
+      }]
+    }))
+  };
+}
+
+const root = d3.hierarchy(buildHierarchy()).sum(d=>d.value||0);
+const partitionLayout = d3.partition().size([2*Math.PI, radius]);
+partitionLayout(root);
+
+const svg = d3.select('#radial-wrap').append('svg')
+  .attr('viewBox', [0,0,width,height])
+  .attr('width', width).attr('height', height);
+
+const g = svg.append('g').attr('transform', `translate(${radius},${radius})`);
+
+const arc = d3.arc()
+  .startAngle(d=>d.x0)
+  .endAngle(d=>d.x1)
+  .padAngle(0.004)
+  .padRadius(radius/2)
+  .innerRadius(d=>d.y0)
+  .outerRadius(d=>d.y1-1);
+
+function shade(color, depth){
+  // Regla de intensidad: cada anillo tiene una luminosidad fija (no relativa al tono de partida),
+  // conservando el matiz y la saturación propios de cada ciudad. Esto asegura que la progresión
+  // de claro/oscuro se vea igual en todas las ciudades, sin depender de si su color base ya era
+  // claro (p.ej. dorado) u oscuro (p.ej. azul marino).
+  const LIGHTNESS_TARGET = {1:0.32, 2:0.44, 3:0.56, 4:0.72};
+  const c = d3.hsl(color);
+  c.l = LIGHTNESS_TARGET[depth];
+  return c.toString();
+}
+
+function relativeLuminance(hslString){
+  const c = d3.rgb(hslString);
+  const chan = v => { v/=255; return v<=0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); };
+  return 0.2126*chan(c.r) + 0.7152*chan(c.g) + 0.0722*chan(c.b);
+}
+
+const nodes = root.descendants().filter(d=>d.depth>0);
+
+const paths = g.selectAll('path')
+  .data(nodes)
+  .join('path')
+  .attr('class', d=>{
+    let cls = 'arc';
+    if(d.data.type==='level3' && (d.data.data.level3.status==='gap' || d.data.data.level3.status==='pendiente')) cls += ' gap-fill';
+    if(d.data.type==='level4' && d.data.confirmed===false) cls += ' tentative';
+    return cls;
+  })
+  .attr('d', arc)
+  .attr('fill', d=> shade(d.data.color, d.depth));
+
+g.selectAll('path').on('click', (event,d)=>{
+  selectCity(d.data.cityId, d.data);
+});
+
+/* tooltip al pasar el cursor: nombre del campo/anillo + departamento */
+const tooltipSel = d3.select('#tooltip');
+
+g.selectAll('path')
+  .on('mouseenter', (event,d)=>{
+    const cityName = d.data.data.name;
+    const field = LEVEL_LABELS[d.depth];
+    const pending = d.data.confirmed===false ? ' <em>(por confirmar)</em>' : '';
+    const html = d.depth===1
+      ? `<span class="field-name">Ciudad</span>${cityName}`
+      : `<span class="field-name">${field} · ${cityName}</span>${d.data.name}${pending}`;
+    tooltipSel.html(html).classed('visible', true);
+  })
+  .on('mousemove', (event)=>{
+    tooltipSel.style('left', event.clientX + 'px').style('top', event.clientY + 'px');
+  })
+  .on('mouseleave', ()=>{
+    tooltipSel.classed('visible', false);
+  });
+
+/* etiquetas */
+function labelTransform(d){
+  const x = (d.x0+d.x1)/2 * 180/Math.PI;
+  const y = (d.y0+d.y1)/2;
+  const flip = x < 180 ? 0 : 180;
+  // orientación radial: el texto "apunta" hacia fuera desde el centro, como en la imagen de referencia
+  return `rotate(${x-90}) translate(${y},0) rotate(${flip})`;
+}
+const LEVEL_LABELS = {
+  1: 'Ciudad',
+  2: 'Lidera la Ciudad Misión',
+  3: 'Lidera la rehabilitación de edificios',
+  4: 'Departamento implicado en rehabilitación'
+};
+
+const FONT_SIZE_BY_DEPTH = {1:11, 2:10, 3:10, 4:9.5};
+
+function arcPixelBudget(d){
+  const midRadius = (d.y0+d.y1)/2;
+  const chordWidth = (d.x1-d.x0) * midRadius; // longitud del arco en px, en el radio medio
+  return chordWidth * 0.86;
+}
+function radialBudget(d){
+  return (d.y1-d.y0) * 0.82; // grosor del anillo: lo que puede ocupar una sola línea, que corre en dirección radial
+}
+
+/* medición real del ancho de texto (más fiable que estimar por nº de caracteres) */
+const measureCanvas = document.createElement('canvas');
+const measureCtx = measureCanvas.getContext('2d');
+function textWidth(str, fontSize){
+  measureCtx.font = `500 ${fontSize}px "Public Sans", sans-serif`;
+  return measureCtx.measureText(str).width;
+}
+
+function fitLabel(str, fontSize, maxWidth){
+  if(maxWidth < fontSize*1.1) return null;
+  if(textWidth(str, fontSize) <= maxWidth) return str;
+  let lo = 0, hi = str.length;
+  while(lo < hi){
+    const mid = Math.ceil((lo+hi)/2);
+    const candidate = str.slice(0, mid) + '…';
+    if(textWidth(candidate, fontSize) <= maxWidth) lo = mid; else hi = mid-1;
+  }
+  return lo > 0 ? str.slice(0, lo) + '…' : null;
+}
+
+/* parte el nombre en varias líneas cortas: cada línea corre en radial (limitada por el
+   grosor del anillo) y las líneas se apilan en tangencial (limitadas por el ancho del arco) */
+function wrapRadialLabel(name, fontSize, maxLineWidth, tangentialSpace, lineHeightPx){
+  if(maxLineWidth < fontSize*1.1) return [];
+  const words = name.split(' ');
+  const lines = [];
+  let current = '';
+  for(const word of words){
+    const candidate = current ? current+' '+word : word;
+    if(textWidth(candidate, fontSize) <= maxLineWidth){
+      current = candidate;
+    } else {
+      if(current) lines.push(current);
+      current = textWidth(word, fontSize) <= maxLineWidth ? word : (fitLabel(word, fontSize, maxLineWidth) || word);
+    }
+  }
+  if(current) lines.push(current);
+
+  const maxLines = Math.max(1, Math.floor(tangentialSpace / lineHeightPx));
+  if(lines.length > maxLines){
+    const kept = lines.slice(0, maxLines);
+    kept[maxLines-1] = fitLabel(kept[maxLines-1]+'…', fontSize, maxLineWidth) || kept[maxLines-1];
+    return kept;
+  }
+  return lines;
+}
+
+const LINE_HEIGHT_EM = 1.08;
+
+const labelData = nodes
+  .map(d=> {
+    const fontSize = FONT_SIZE_BY_DEPTH[d.depth];
+    const lineHeightPx = fontSize * LINE_HEIGHT_EM;
+    const lines = wrapRadialLabel(d.data.name, fontSize, radialBudget(d), arcPixelBudget(d), lineHeightPx);
+    return { d, lines, fontSize };
+  })
+  .filter(o=> o.lines.length > 0);
+
+const labelText = g.selectAll('text')
+  .data(labelData)
+  .join('text')
+  .attr('class', 'arc-label')
+  .attr('transform', o=> labelTransform(o.d))
+  .attr('text-anchor','middle')
+  .style('font-size', o=> o.fontSize+'px')
+  .style('fill', o=> relativeLuminance(shade(o.d.data.color, o.d.depth)) > 0.5 ? 'var(--ink)' : '#fff');
+
+labelText.each(function(o){
+  const n = o.lines.length;
+  const startOffset = 0.32 - (n-1)/2 * LINE_HEIGHT_EM;
+  d3.select(this).selectAll('tspan')
+    .data(o.lines)
+    .join('tspan')
+    .attr('x', 0)
+    .attr('dy', (line,i)=> (i===0 ? startOffset : LINE_HEIGHT_EM) + 'em')
+    .text(line=> line);
+});
+
+/* click en el centro = deseleccionar */
+g.append('circle').attr('r', partitionLayout.size()[1]*0 ).style('display','none');
+
+/* ---------- selección / panel ---------- */
+function selectCity(cityId, nodeData){
+  selectedCity = cityId;
+  paths.attr('opacity', d=> d.data.cityId===cityId ? 1 : 0.22);
+  tbody.selectAll('tr').classed('selected', d=> d.id===cityId);
+  legendSel.selectAll('.chip').classed('active', d=> d.id===cityId);
+  renderPanel(nodeData);
+}
+
+function renderPanel(node){
+  const panel = d3.select('#panel');
+  const c = node.data; // datos completos de la ciudad
+  const type = node.type;
+
+  let breadcrumb, title, subtitle, body;
+
+  if(type==='city'){
+    breadcrumb = c.name;
+    title = c.name;
+    subtitle = c.surveyStatus==='pendiente' ? 'Encuesta pendiente de respuesta' : 'Resumen de gobernanza';
+    body = cityBodyHTML(c);
+  } else if(type==='level2'){
+    breadcrumb = `${c.name} › Ciudad Misión`;
+    title = c.level2.name;
+    subtitle = 'Lidera la Ciudad Misión';
+    body = `
+      <div class="field"><div class="label">Coordinación interna</div><div class="value">${c.level2.coordinacionMision || '—'}</div></div>
+      <div class="field"><div class="label">Peso de la rehabilitación en la estrategia</div><div class="value">${c.level2.pesoRehab || '—'}</div></div>
+    `;
+  } else if(type==='level3'){
+    breadcrumb = `${c.name} › Rehabilitación`;
+    title = c.level3.name;
+    subtitle = 'Lidera la rehabilitación energética';
+    body = `
+      <div class="field"><div class="label">Estado del dato</div><div class="value"><span class="badge ${c.level3.status}">${labelForStatus(c.level3.status)}</span></div></div>
+      ${c.level3.note ? `<div class="note-box ${(c.level3.status==='gap'||c.level3.status==='pendiente')?'gap':''}">${c.level3.note}</div>` : ''}
+      <div class="field" style="margin-top:14px;"><div class="label">Coordinación con el resto de la Ciudad Misión</div><div class="value">${c.coordinacionRehab || '—'}</div></div>
+    `;
+  } else { // level4
+    breadcrumb = `${c.name} › ${c.level3.name} › Implicados`;
+    title = node.name;
+    subtitle = node.confirmed===false ? 'Participación por confirmar' : 'Departamento implicado en rehabilitación';
+    body = `
+      <div class="field"><div class="label">Coordinador de referencia</div><div class="value">${c.level3.name}</div></div>
+      ${node.confirmed===false ? `<div class="note-box">${node.deptNote || 'Por confirmar con la ciudad.'}</div>` : ''}
+    `;
+  }
+
+  panel.html(`
+    <div class="breadcrumb">${breadcrumb}</div>
+    <h2>${title}</h2>
+    <div class="subtitle">${subtitle}</div>
+    ${body}
+  `);
+}
+
+function cityBodyHTML(c){
+  return `
+    <div class="field"><div class="label">Lidera la Ciudad Misión</div><div class="value">${c.level2.name}</div></div>
+    <div class="field"><div class="label">Lidera la rehabilitación</div>
+      <div class="value">${c.level3.name} <span class="badge ${c.level3.status}">${labelForStatus(c.level3.status)}</span></div>
+      ${c.level3.note ? `<div class="note-box ${(c.level3.status==='gap'||c.level3.status==='pendiente')?'gap':''}">${c.level3.note}</div>` : ''}
+    </div>
+    <div class="field"><div class="label">Departamentos implicados (${c.level4.length})</div>
+      <ul class="dept-list">${c.level4.map(d=>`<li>${d.name}${d.confirmed===false?' <em>(por confirmar)</em>':''}</li>`).join('')}</ul>
+    </div>
+    <div class="field"><div class="label">Peso estratégico de la rehabilitación</div><div class="value">${c.level2.pesoRehab || '—'}</div></div>
+    <div class="field"><div class="label">Coordinación con el resto de la misión</div><div class="value">${c.coordinacionRehab || '—'}</div></div>
+  `;
+}
+</script>
+</body>
+</html>
